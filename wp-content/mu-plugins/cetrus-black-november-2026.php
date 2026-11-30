@@ -2,9 +2,13 @@
 /**
  * Plugin Name: Cetrus - Black November 2026 (camada temporaria)
  * Description: Versao Black do site, ligada e desligada MANUALMENTE por commit no GitHub (chave CETRUS_BLACK_VIRADA) ou, em emergencia, em Ferramentas > Black November 2026. Troca, na hora de renderizar, cada template do Elementor pelo modelo "[BLACK-2026] #<id original>" e acrescenta a camada visual (classe no body + CSS). Desligada nao muda nada. Documentacao: PROJETO_PADRONIZACAO_PAGINAS_CETRUS.md na raiz do repositorio.
- * Version:     0.4.7
+ * Version:     0.4.8
  * Author:      Cetrus / Sanar
  *
+ * 0.4.8 (29/11/2026): fim da campanha por data, CETRUS_BLACK_FIM = 30/11/2026 22h (Brasilia, antecipado pelo Sergio). Com o
+ * painel em "seguir o GitHub", a versao Black desliga sozinha na data, mesmo com a chave em "ligado",
+ * sem implantacao no horario. "Forcar ligado" no painel continua valendo como volta de emergencia.
+ * O PR do rollback (chave em "desligado") continua valido como plano B.
  * 0.4.7 (02/11/2026): popups de filtro do celular (vitrine, modalidade e busca) no grafite, "Ler Mais" do
  * professor legivel e nome longo de professor dentro do card (black.css).
  * 0.4.6 (01/11/2026): menu em gaveta do celular e do tablet com fundo escuro (black.css). O Kit pintava a
@@ -70,7 +74,15 @@ if ( ! defined( 'CETRUS_BLACK_VIRADA' ) ) {
 	define( 'CETRUS_BLACK_VIRADA', 'ligado' );
 }
 
-const CETRUS_BLACK_VERSAO   = '0.4.7';
+/*
+ * FIM DA CAMPANHA (0.4.8), horario de Brasilia. Vazio = sem fim. A partir desta data o modo "seguir o
+ * GitHub" vale "desligado", qualquer que seja a chave acima.
+ */
+if ( ! defined( 'CETRUS_BLACK_FIM' ) ) {
+	define( 'CETRUS_BLACK_FIM', '2026-11-30 22:00:00' );
+}
+
+const CETRUS_BLACK_VERSAO   = '0.4.8';
 const CETRUS_BLACK_PREFIXO  = '[BLACK-2026]';
 const CETRUS_BLACK_OPCAO    = 'cetrus_black_2026_modo'; // modo do painel: github (padrao), desligado ou ligado
 const CETRUS_BLACK_REGISTRO = 'cetrus_black_2026_registro'; // quem ligou/desligou e quando
@@ -103,7 +115,33 @@ function cetrus_black_modo() {
 	if ( 'github' !== $painel ) {
 		return $painel;
 	}
+	if ( cetrus_black_passou_do_fim() ) {
+		return 'desligado';
+	}
 	return 'ligado' === CETRUS_BLACK_VIRADA ? 'ligado' : 'desligado';
+}
+
+/**
+ * Timestamp do fim da campanha (CETRUS_BLACK_FIM, horario de Brasilia), ou 0 sem fim.
+ *
+ * @return int
+ */
+function cetrus_black_fim_ts() {
+	if ( '' === (string) CETRUS_BLACK_FIM ) {
+		return 0;
+	}
+	$d = DateTime::createFromFormat( 'Y-m-d H:i:s', CETRUS_BLACK_FIM, new DateTimeZone( 'America/Sao_Paulo' ) );
+	return $d ? $d->getTimestamp() : 0;
+}
+
+/**
+ * A data de fim ja passou?
+ *
+ * @return bool
+ */
+function cetrus_black_passou_do_fim() {
+	$fim = cetrus_black_fim_ts();
+	return $fim > 0 && time() >= $fim;
 }
 
 /**
@@ -853,9 +891,12 @@ function cetrus_black_tela() {
 	if ( isset( $_GET['salvo'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 		echo '<div class="notice notice-success"><p>Modo gravado. Visitantes veem a mudanca em ate ~5 minutos (cache de borda).</p></div>';
 	}
+	$fim_ts = cetrus_black_fim_ts();
 	printf(
-		'<p style="font-size:15px">Versao Black para visitantes: <strong>%s</strong>. Nada liga ou desliga sozinho.</p>',
-		'ligado' === $modo && ! empty( $dados['mapa'] ) ? 'LIGADA' : 'desligada'
+		'<p style="font-size:15px">Versao Black para visitantes: <strong>%s</strong>. Fim da campanha: <strong>%s</strong>%s.</p>',
+		'ligado' === $modo && ! empty( $dados['mapa'] ) ? 'LIGADA' : 'desligada',
+		$fim_ts ? esc_html( ( new DateTime( '@' . $fim_ts ) )->setTimezone( new DateTimeZone( 'America/Sao_Paulo' ) )->format( 'd/m/Y H:i' ) ) : 'sem data',
+		$fim_ts && cetrus_black_passou_do_fim() ? ' (ja passou, "seguir o GitHub" vale desligado)' : ''
 	);
 	printf(
 		'<p>Chave do GitHub (<code>CETRUS_BLACK_VIRADA</code> em <code>wp-content/mu-plugins/cetrus-black-november-2026.php</code>, no codigo implantado): <strong>%s</strong>. Quem decide agora: <strong>%s</strong>.</p>',
